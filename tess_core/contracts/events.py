@@ -25,6 +25,7 @@ RuntimeEventName = Literal[
     "session.activated",
     "message.user",
     "message.assistant",
+    "message.assistant.thinking",
     "message.assistant.partial",
     "message.assistant.thinking.partial",
     "transcript.repaired",

@@ -197,7 +197,13 @@ async def _commit_terminal_response(
         has_text=has_text,
         runtime=runtime,
     )
-    state.blocks = selection["blocks"]
+    blocks = [dict(block) for block in selection["blocks"]]
+    extracted_reasoning = _extract_responses_reasoning(state, output)
+    if blocks and extracted_reasoning is not None:
+        meta = dict(blocks[0].get("provider_metadata") or {})
+        meta.update(extracted_reasoning)
+        blocks[0]["provider_metadata"] = meta
+    state.blocks = blocks
     state.emitted_text = selection["text"]
     state.had_output = has_text
     state.had_tool_use = selection["had_tool_use"]
@@ -218,3 +224,46 @@ async def _commit_terminal_response(
     state.partial_output_commit = partial_output_commit
     state.response_committed = True
     state.saw_completed = True
+
+
+def _extract_responses_reasoning(
+    state: ResponsesAttemptState,
+    output: list[Any],
+) -> dict[str, str] | None:
+    raw_text = state.raw_reasoning_text
+    summary_text = state.reasoning_summary_text
+    if not raw_text.strip() or not summary_text.strip():
+        raw_parts: list[str] = []
+        summary_parts: list[str] = []
+        for item in output:
+            if get_value(item, "type") != "reasoning":
+                continue
+            content_items = get_value(item, "content", [])
+            if isinstance(content_items, list):
+                for part in content_items:
+                    text = get_value(part, "text", "")
+                    if isinstance(text, str) and text:
+                        raw_parts.append(text)
+            summary_items = get_value(item, "summary", [])
+            if isinstance(summary_items, list):
+                for part in summary_items:
+                    text = get_value(part, "text", "")
+                    if isinstance(text, str) and text:
+                        summary_parts.append(text)
+        if not raw_text.strip() and raw_parts:
+            raw_text = "".join(raw_parts)
+        if not summary_text.strip() and summary_parts:
+            summary_text = "".join(summary_parts)
+    has_raw = bool(raw_text.strip())
+    has_summary = bool(summary_text.strip())
+    if has_raw and has_summary:
+        return {
+            "reasoning_content": raw_text,
+            "reasoning_kind": "raw_thinking",
+            "reasoning_summary": summary_text,
+        }
+    if has_raw:
+        return {"reasoning_content": raw_text, "reasoning_kind": "raw_thinking"}
+    if has_summary:
+        return {"reasoning_content": summary_text, "reasoning_kind": "summary"}
+    return None

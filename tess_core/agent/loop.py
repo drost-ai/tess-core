@@ -36,7 +36,7 @@ from ..providers.usage_costs import (
     round_usd as _round_usd,
 )
 from typing import Any
-from .providers import _emit_provider_response_completed, _persist_partial_output_commit
+from .providers import _emit_provider_response_completed, _emit_response_thinking, _persist_partial_output_commit
 from .provider_turn import complete_empty_provider_response as _complete_empty_provider_response, request_provider_response as _request_provider_response
 from .prompt_content import extract_assistant_text as extract_assistant_text, normalize_agent_prompt as _normalize_agent_prompt, host_system_prompt as _host_system_prompt, host_turn_limits as _host_turn_limits
 from .progress import LogicalTurnProgressLedger as _LogicalTurnProgressLedger, append_tool_result_batch as _append_tool_result_batch, no_progress_event_data as _no_progress_event_data, no_progress_turn_result as _no_progress_turn_result
@@ -278,6 +278,7 @@ async def _run_agent_prompt_with_provider_session(args: dict[str, Any]) -> dict[
             record_actual_token_usage(session, response.get("usage") or {})
             state.cost += _estimate_usage_cost(response.get("usage") or {}, response["model"])
 
+            _emit_response_thinking(runtime, session, response)
             text = "".join(block.get("text", "") for block in response["content"] if block.get("type") == "text")
             if text:
                 state.text_parts.append(text)

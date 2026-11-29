@@ -293,6 +293,13 @@ async def send_openai_chat_completions_request(args: dict[str, Any] | None = Non
             if not blocks and refusal_text:
                 _append_text_block(blocks, refusal_text)
                 stop_reason = "refusal"
+            if reasoning_content and blocks and not any(
+                isinstance(b.get("provider_metadata"), dict) and b["provider_metadata"].get("reasoning_content")
+                for b in blocks
+            ):
+                meta = dict(blocks[0].get("provider_metadata") or {})
+                meta["reasoning_content"] = reasoning_content
+                blocks[0]["provider_metadata"] = meta
             phase = "response_complete"
             if turn_session is not None:
                 await turn_session.release_stream(active_stream)

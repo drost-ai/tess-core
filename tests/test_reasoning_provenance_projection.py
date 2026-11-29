@@ -88,7 +88,20 @@ class ReasoningProvenanceProjectionTests(TessCoreTestCase):
             )
         )
 
-        self.assertEqual(response["content"], [{"type": "text", "text": "done"}])
+        self.assertEqual(
+            response["content"],
+            [
+                {
+                    "type": "text",
+                    "text": "done",
+                    "provider_metadata": {
+                        "reasoning_content": "private chain of thought",
+                        "reasoning_kind": "raw_thinking",
+                        "reasoning_summary": "safe summary",
+                    },
+                }
+            ],
+        )
         thinking = [
             data
             for event, data in events

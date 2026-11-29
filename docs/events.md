@@ -72,6 +72,7 @@ turn.completed
 | `turn.failed` | It ended with an error |
 | `turn.cancelling`, `turn.cancelled` | A cancel was requested, then took effect |
 | `message.user`, `message.assistant` | A message was added to the conversation |
+| `message.assistant.thinking` | Completed reasoning for a model response. `data`: `thinking`, `reasoning_kind`, `model` |
 | `message.assistant.partial` | Text as it is generated. `data`: `text_delta`, and `text` so far |
 | `message.assistant.thinking.partial` | Reasoning as it is generated, for models that expose it |
 | `message.queued`, `message.delivered`, `message.requeued` | Input waiting for, or handed to, a turn |

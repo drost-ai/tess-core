@@ -45,6 +45,13 @@ def _typed_payload(event: str, data: dict[str, Any]) -> tuple[str, dict[str, Any
             "text": _string_field(_field(data, "text")),
             "model": _optional_string(_field(data, "model")),
         }
+    if event == "message.assistant.thinking":
+        kind_raw = _optional_string(_field(data, "reasoning_kind", "reasoningKind"))
+        return "message.assistant.thinking", {
+            "thinking": _string_field(_field(data, "thinking", "text")),
+            "reasoningKind": kind_raw if kind_raw in {"summary", "raw_thinking", "unknown"} else None,
+            "model": _optional_string(_field(data, "model")),
+        }
     if event == "transcript.repaired":
         return "transcript.repaired", {
             "truncatedFrom": _optional_number(_field(data, "truncated_from", "truncatedFrom")),

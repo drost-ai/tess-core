@@ -285,3 +285,62 @@ def _chatgpt_account(config: dict[str, Any]) -> bool:
     auth = (config.get("providerProfile") or {}).get("auth") or {}
     token = config.get("openaiToken")
     return auth.get("kind") == "chatgpt" and isinstance(token, dict) and token.get("purpose") == "provider_oauth_token"
+
+
+def _emit_response_thinking(runtime: dict[str, Any], session: dict[str, Any], response: dict[str, Any]) -> None:
+    for entry in _extract_response_thinking(response.get("content")):
+        _safe_emit(
+            runtime,
+            "message.assistant.thinking",
+            {
+                "thinking": entry["thinking"],
+                "reasoning_kind": entry["reasoning_kind"],
+                "model": response.get("model"),
+                "session_id": session.get("id"),
+            },
+        )
+
+
+def _extract_response_thinking(content: Any) -> list[dict[str, str]]:
+    if not isinstance(content, list):
+        return []
+    entries: list[dict[str, str]] = []
+    seen_openai_reasoning: set[str] = set()
+    for block in content:
+        if not isinstance(block, dict):
+            continue
+        if block.get("type") == "thinking":
+            text = str(block.get("thinking") or "")
+            if text.strip():
+                kind = str(block.get("reasoning_kind") or "raw_thinking")
+                entries.append({"thinking": text, "reasoning_kind": kind if kind in {"summary", "raw_thinking", "unknown"} else "raw_thinking"})
+            continue
+        meta = block.get("provider_metadata")
+        if not isinstance(meta, dict):
+            continue
+        for google_key in ("google_thoughts", "google_trailing_thoughts"):
+            thoughts = meta.get(google_key)
+            if not isinstance(thoughts, list):
+                continue
+            for step in thoughts:
+                if not isinstance(step, dict) or step.get("type") != "thought":
+                    continue
+                summary = step.get("summary")
+                if isinstance(summary, list):
+                    summary_text = "".join(
+                        str(part.get("text") or "")
+                        for part in summary
+                        if isinstance(part, dict) and part.get("type") == "text"
+                    )
+                elif isinstance(summary, str):
+                    summary_text = summary
+                else:
+                    summary_text = ""
+                if summary_text.strip():
+                    entries.append({"thinking": summary_text, "reasoning_kind": "summary"})
+        rc = meta.get("reasoning_content")
+        if isinstance(rc, str) and rc.strip() and rc not in seen_openai_reasoning:
+            seen_openai_reasoning.add(rc)
+            kind = str(meta.get("reasoning_kind") or "raw_thinking")
+            entries.append({"thinking": rc, "reasoning_kind": kind if kind in {"summary", "raw_thinking", "unknown"} else "raw_thinking"})
+    return entries
