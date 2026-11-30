@@ -119,6 +119,52 @@ class SchedulerToolTests(TessCoreTestCase):
         finally:
             self.restore_home(root, previous)
 
+    def test_runtime_scope_and_custom_kind_allow_cross_session_management_while_protecting_host_jobs(self):
+        root, home, workspace, previous = self.temp_context()
+        try:
+            async def scenario():
+                from tess_core.scheduler import operations
+
+                await operations.create_job(
+                    job_id="tess.memory.ingestion",
+                    kind="tess.memory.ingestion",
+                    rule={"kind": "interval", "everySeconds": 300},
+                    timezone=LA,
+                    label="Memory ingestion",
+                    created_by="host",
+                )
+                ctx_s1 = {"session": {"id": "s1"}, "config": {"ownerTimezone": LA, "scheduleScope": "runtime", "scheduleKind": "agent.scheduled"}}
+                ctx_s2 = {"session": {"id": "s2"}, "config": {"ownerTimezone": LA, "scheduleScope": "runtime", "scheduleKind": "agent.scheduled"}}
+
+                created, failed = await call(
+                    "ScheduleCreate",
+                    {"instructions": "Build and publish the 7am morning briefing.", "label": "Morning briefing", "time": "07:00", "delivery_channel": "slack"},
+                    ctx_s1,
+                )
+                self.assertFalse(failed, created)
+                job = created["scheduled"]
+                self.assertEqual((job["kind"], job["sessionId"], job["deliveryChannel"], job["instructions"]),
+                                 ("agent.scheduled", "s1", "slack", "Build and publish the 7am morning briefing."))
+
+                # Another session (e.g. after /new on Telegram or a fresh Web chat) sees and updates it, while host jobs stay hidden.
+                listed_s2, _ = await call("ScheduleList", {}, ctx_s2)
+                self.assertEqual([item["id"] for item in listed_s2["jobs"]], [job["id"]])
+
+                host_cancel, failed = await call("ScheduleCancel", {"job_id": "tess.memory.ingestion"}, ctx_s2)
+                self.assertEqual((failed, host_cancel["error"]), (True, "scheduler.job_not_found"))
+
+                updated_s2, failed = await call("ScheduleUpdate", {"job_id": job["id"], "time": "08:00", "delivery_channel": "telegram"}, ctx_s2)
+                self.assertFalse(failed, updated_s2)
+                self.assertEqual(updated_s2["updated"]["deliveryChannel"], "telegram")
+
+                cancelled_s2, failed = await call("ScheduleCancel", {"job_id": job["id"]}, ctx_s2)
+                self.assertFalse(failed, cancelled_s2)
+                self.assertEqual(cancelled_s2["cancelled"]["state"], "cancelled")
+
+            run(scenario())
+        finally:
+            self.restore_home(root, previous)
+
 
 if __name__ == "__main__":
     unittest.main()

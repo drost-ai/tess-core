@@ -265,6 +265,8 @@ class Scheduler:
                 raise
             except Exception as error:
                 outcome = {"outcome": "failed", "detail": str(error)[:500] or type(error).__name__}
+            if outcome.get("outcome") == "failed" and job.get("createdBy") in ("agent", "owner"):
+                await publish_notice(self, job, fire, "failed", outcome.get("detail"))
         if "deferred" in outcome:
             await self._defer(job, fire, str(outcome["deferred"]))
             return

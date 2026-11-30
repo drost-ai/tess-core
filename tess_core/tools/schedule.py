@@ -45,6 +45,24 @@ def _session_id(context: ToolContext) -> str:
     return session_id
 
 
+def _schedule_scope(context: ToolContext) -> str:
+    scope = (context.get("config") or {}).get("scheduleScope") or "session"
+    return "runtime" if scope == "runtime" else "session"
+
+
+def _schedule_kind(context: ToolContext) -> str:
+    kind = str((context.get("config") or {}).get("scheduleKind") or "").strip()
+    return kind or job_rules.TURN
+
+
+def _delivery_channel(input: dict[str, Any]) -> str | None:
+    raw = _given(input.get("delivery_channel"))
+    if raw is None:
+        return None
+    cleaned = str(raw).strip().lower()
+    return cleaned or None
+
+
 def _timezone(input: dict[str, Any], context: ToolContext) -> str:
     given = _given(input.get("timezone"))
     owner = (context.get("config") or {}).get("ownerTimezone")
@@ -89,9 +107,11 @@ def _create_tool() -> ToolDefinition:
             if rule is None:
                 raise RuleError("scheduler.invalid_rule", "Say when: at (one time), time (recurring at a time of day) or every_minutes.")
             instructions = str(_given(input.get("instructions")) or "")
+            delivery_channel = _delivery_channel(input)
+            payload = {"delivery_channel": delivery_channel} if delivery_channel else {}
             job = await operations.create_job(
-                kind=job_rules.TURN, rule=rule, timezone=timezone, session_id=_session_id(context),
-                label=str(_given(input.get("label")) or ""), instructions=instructions, created_by="agent",
+                kind=_schedule_kind(context), rule=rule, timezone=timezone, session_id=_session_id(context),
+                label=str(_given(input.get("label")) or ""), instructions=instructions, payload=payload, created_by="agent",
             )
         except (RuleError, JobNotFound) as error:
             return _failure(error)
@@ -103,7 +123,12 @@ def _create_tool() -> ToolDefinition:
 
 def _list_tool() -> ToolDefinition:
     async def handler(input: dict[str, Any], context: ToolContext) -> ToolResult:
-        found = await operations.find_jobs(session_id=_session_id(context), include_finished=bool(_given(input.get("include_finished"))), kind=job_rules.TURN)
+        scope = _schedule_scope(context)
+        include_finished = bool(_given(input.get("include_finished")))
+        if scope == "runtime":
+            found = await operations.find_jobs(include_finished=include_finished, scope="runtime")
+        else:
+            found = await operations.find_jobs(session_id=_session_id(context), include_finished=include_finished, kind=job_rules.TURN)
         now = operations.now_utc()
         try:
             timezone = _timezone({}, context)
@@ -117,20 +142,27 @@ def _list_tool() -> ToolDefinition:
 def _update_tool() -> ToolDefinition:
     async def handler(input: dict[str, Any], context: ToolContext) -> ToolResult:
         try:
+            scope = _schedule_scope(context)
+            sid = None if scope == "runtime" else _session_id(context)
             job_id = str(_given(input.get("job_id")) or "")
-            current = await operations.get_job(job_id, session_id=_session_id(context))
+            current = await operations.get_job(job_id, session_id=sid, scope=scope)
             changes: dict[str, Any] = {
                 "label": _given(input.get("label")),
                 "instructions": _given(input.get("instructions")),
                 "rule": _rule(input),
                 "timezone": _given(input.get("timezone")),
             }
+            delivery_channel = _delivery_channel(input)
+            if delivery_channel is not None:
+                merged_payload = dict(current.get("payload") or {})
+                merged_payload["delivery_channel"] = delivery_channel
+                changes["payload"] = merged_payload
             state = _given(input.get("state"))
             if state is not None:
                 if state not in ("active", "paused"):
                     raise RuleError("scheduler.invalid_state", "state is active (resume) or paused; use ScheduleCancel to cancel.")
                 changes["state"] = state
-            job = await operations.update_job(current["id"], changes, session_id=_session_id(context))
+            job = await operations.update_job(current["id"], changes, session_id=sid, scope=scope)
         except (RuleError, JobNotFound, ValueError) as error:
             return _failure(error)
         return _answer({"updated": job_rules.view(job, operations.now_utc())}, job["timezone"])
@@ -141,7 +173,9 @@ def _update_tool() -> ToolDefinition:
 def _cancel_tool() -> ToolDefinition:
     async def handler(input: dict[str, Any], context: ToolContext) -> ToolResult:
         try:
-            job = await operations.update_job(str(_given(input.get("job_id")) or ""), {"state": "cancelled"}, session_id=_session_id(context))
+            scope = _schedule_scope(context)
+            sid = None if scope == "runtime" else _session_id(context)
+            job = await operations.update_job(str(_given(input.get("job_id")) or ""), {"state": "cancelled"}, session_id=sid, scope=scope)
         except (RuleError, JobNotFound, ValueError) as error:
             return _failure(error)
         return _answer({"cancelled": job_rules.view(job, operations.now_utc())}, job["timezone"])

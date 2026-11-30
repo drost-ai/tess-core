@@ -289,9 +289,7 @@ class SessionManager:
                 if record.get("model"):
                     overrides["model"] = record["model"]
         config = await resolve_config(overrides, cwd)
-        if options.timezone:
-            # The owner's IANA zone: the scheduler tools' default.
-            config["ownerTimezone"] = options.timezone
+        options.apply_scheduler_config(config)
         if callable(options.adjust_config):
             adjusted = await maybe_await(options.adjust_config(config))
             if isinstance(adjusted, dict):

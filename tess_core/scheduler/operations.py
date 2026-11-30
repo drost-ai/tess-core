@@ -64,14 +64,16 @@ async def ensure_job(job_id: str, **fields: Any) -> dict[str, Any]:
     return saved
 
 
-async def update_job(job_id: str, changes: dict[str, Any], *, session_id: str | None = None) -> dict[str, Any]:
-    """Edit, pause, resume or cancel. With ``session_id``, only that
-    session's own turn jobs may be touched (the agent's scope)."""
+async def update_job(job_id: str, changes: dict[str, Any], *, session_id: str | None = None, scope: str = "session") -> dict[str, Any]:
+    """Edit, pause, resume or cancel. With ``session_id`` (``scope='session'``),
+    only that session's own turn jobs may be touched; with ``scope='runtime'``,
+    any agent/owner-created job across the runtime may be touched while host
+    daemon jobs remain off-limits."""
     check_job_id(job_id)
     now = now_utc()
 
     def edit(current: dict[str, Any] | None) -> dict[str, Any]:
-        if current is None or not _in_scope(current, session_id):
+        if current is None or not _in_scope(current, session_id, scope=scope):
             raise JobNotFound(job_id)
         return job_rules.edit_job(current, changes, now)
 
@@ -80,26 +82,32 @@ async def update_job(job_id: str, changes: dict[str, Any], *, session_id: str | 
     return saved
 
 
-async def get_job(job_id: str, *, session_id: str | None = None) -> dict[str, Any]:
+async def get_job(job_id: str, *, session_id: str | None = None, scope: str = "session") -> dict[str, Any]:
     record = await load_job(check_job_id(job_id))
-    if record is None or not _in_scope(record, session_id):
+    if record is None or not _in_scope(record, session_id, scope=scope):
         raise JobNotFound(job_id)
     return record
 
 
-async def find_jobs(*, session_id: str | None = None, include_finished: bool = False, kind: str | None = None) -> list[dict[str, Any]]:
+async def find_jobs(*, session_id: str | None = None, include_finished: bool = False, kind: str | None = None, scope: str | None = None) -> list[dict[str, Any]]:
     """Jobs, soonest first; finished and cancelled ones only when asked."""
     found = [
         job
         for job in await list_jobs()
-        if (session_id is None or job.get("sessionId") == session_id)
+        if (
+            (job.get("createdBy") in ("agent", "owner"))
+            if scope == "runtime"
+            else (session_id is None or job.get("sessionId") == session_id)
+        )
         and (kind is None or job.get("kind") == kind)
         and (include_finished or job.get("state") in ("active", "paused"))
     ]
     return sorted(found, key=lambda job: (job.get("nextFireAt") is None, job.get("nextFireAt") or "", job["id"]))
 
 
-def _in_scope(job: dict[str, Any], session_id: str | None) -> bool:
+def _in_scope(job: dict[str, Any], session_id: str | None, *, scope: str = "session") -> bool:
+    if scope == "runtime":
+        return job.get("createdBy") in ("agent", "owner")
     return session_id is None or (job.get("sessionId") == session_id and job.get("kind") == job_rules.TURN)
 
 

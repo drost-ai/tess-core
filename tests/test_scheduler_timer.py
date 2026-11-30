@@ -246,6 +246,63 @@ class SchedulerTimerTests(TessCoreTestCase):
         finally:
             self.restore_home(root, previous)
 
+    def test_failed_agent_host_kind_publishes_notice_and_append_messages_persists_without_provider_call(self):
+        root, home, workspace, previous = self.temp_context()
+        try:
+            async def scenario():
+                from tess_core.storage.message_origin import is_genuine_user_request
+                from tess_core.storage.session_archive import load_session
+
+                provider = ScriptedProvider("Initial reply.", "Follow-up seeing SpaceX story.")
+                listener = NoticeListener()
+                runtime = await self._runtime(home, workspace, provider, listener)
+                try:
+                    session = await runtime.sessions.open()
+                    await session.run_turn("hello")
+                    await runtime.sessions.close(session.id)
+                    self.assertEqual(len(provider.requests), 1)
+
+                    # Append scheduled [job context + assistant reply] to closed session without calling provider.
+                    appended = await session.append_messages([
+                        {"role": "user", "content": "[Scheduled job fired: Morning Briefing]\nGather AI and markets news."},
+                        {"role": "assistant", "content": "Today's top story: SpaceX and Tesla merger talks."},
+                    ])
+                    self.assertEqual((appended["appended"], appended["messageCount"], len(provider.requests)), (2, 4, 1))
+                    record = await load_session(session.id)
+                    self.assertFalse(is_genuine_user_request(record["messages"][2]))
+                    self.assertEqual(record["messages"][3]["role"], "assistant")
+
+                    # Next real user turn sees the appended pair in history.
+                    await session.run_turn("Tell me more about SpaceX.")
+                    self.assertEqual(len(provider.requests), 2)
+                    self.assertIn("SpaceX and Tesla merger talks.", provider.transcript(1))
+
+                    # Agent-created custom job kind that fails publishes a schedule notice.
+                    async def broken_handler(_job, _fire):
+                        return {"outcome": "failed", "detail": "network timeout"}
+
+                    runtime.scheduler.register("agent.scheduled", broken_handler)
+                    job = await operations.create_job(
+                        kind="agent.scheduled",
+                        rule={"kind": "once", "atUtc": soon(60)},
+                        timezone=LA,
+                        session_id=session.id,
+                        label="Morning Briefing",
+                        instructions="Gather 24h news.",
+                        created_by="agent",
+                    )
+                    await mutate_job(job["id"], lambda current: {**current, "nextFireAt": soon(0)})
+                    runtime.scheduler.wake()
+                    await eventually(lambda: bool(listener.notices), label="agent host-kind failure notice")
+                    self.assertEqual(listener.notices[0][1]["jobId"], job["id"])
+                    self.assertEqual(listener.notices[0][1]["reason"], "failed")
+                finally:
+                    await runtime.stop()
+
+            run(scenario())
+        finally:
+            self.restore_home(root, previous)
+
 
 if __name__ == "__main__":
     unittest.main()

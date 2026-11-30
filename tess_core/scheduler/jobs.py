@@ -42,8 +42,8 @@ def build_job(
     if kind == TURN:
         if not session_id:
             raise RuleError("scheduler.session_required", "A turn job belongs to a session.")
-        if not instructions.strip():
-            raise RuleError("scheduler.instructions_required", "Say what should happen when the job fires.")
+    if (kind == TURN or created_by in ("agent", "owner")) and not instructions.strip():
+        raise RuleError("scheduler.instructions_required", "Say what should happen when the job fires.")
     rules.zone(timezone)
     normalized = rules.normalize(rule)
     first = rules.first_fire(normalized, timezone, now)
@@ -83,10 +83,15 @@ def edit_job(job: dict[str, Any], changes: dict[str, Any], now: datetime) -> dic
     if job["state"] in ("done", "cancelled"):
         raise RuleError("scheduler.job_finished", f"Job {job['id']} is {job['state']}; create a new one instead.")
     updated = dict(job)
+    if changes.get("kind") is not None:
+        new_kind = str(changes["kind"]).strip()
+        if not new_kind:
+            raise ValueError("kind must be a non-empty string")
+        updated["kind"] = new_kind
     if changes.get("label") is not None:
         updated["label"] = _text(changes["label"], 200) or job["label"]
     if changes.get("instructions") is not None:
-        if job["kind"] == TURN and not str(changes["instructions"]).strip():
+        if (job["kind"] == TURN or job.get("createdBy") in ("agent", "owner")) and not str(changes["instructions"]).strip():
             raise RuleError("scheduler.instructions_required", "Say what should happen when the job fires.")
         updated["instructions"] = _text(changes["instructions"], _TEXT_LIMIT)
     if changes.get("payload") is not None:
@@ -171,7 +176,9 @@ def view(job: dict[str, Any], now: datetime) -> dict[str, Any]:
             if cursor is None:
                 break
             upcoming.append(rules.local_text(cursor, timezone))
-    return {
+    payload = job.get("payload") if isinstance(job.get("payload"), dict) else {}
+    delivery_channel = str(payload.get("delivery_channel") or "").strip() or None
+    result = {
         "id": job["id"],
         "kind": job["kind"],
         "label": job["label"],
@@ -184,10 +191,13 @@ def view(job: dict[str, Any], now: datetime) -> dict[str, Any]:
         "nextFire": rules.local_text(next_at, timezone) if next_at else None,
         "nextFireIn": rules.until_text(next_at, now) if next_at else None,
         "upcoming": upcoming,
-        "instructions": job.get("instructions") if job["kind"] == TURN else None,
+        "instructions": job.get("instructions") if (job["kind"] == TURN or job.get("createdBy") in ("agent", "owner")) else None,
         "lastFire": job.get("lastFire"),
         "fireCount": job.get("fireCount", 0),
     }
+    if delivery_channel is not None:
+        result["deliveryChannel"] = delivery_channel
+    return result
 
 
 def _text(value: Any, limit: int) -> str:

@@ -34,6 +34,13 @@ class SessionOptions:
     # The owner's IANA time zone (America/Los_Angeles): the zone the agent's
     # scheduler tools use unless told otherwise.
     timezone: str | None = None
+    # Scope of ScheduleList / ScheduleUpdate / ScheduleCancel: "session" (default,
+    # only this session's turn jobs) or "runtime" (all agent/owner-created jobs
+    # across the runtime, while host daemon jobs stay hidden and untouchable).
+    schedule_scope: str = "session"
+    # Job kind created by ScheduleCreate: "turn" (default, runs an in-session turn)
+    # or a host-registered kind (e.g. "agent.scheduled" for isolated background runs).
+    schedule_kind: str = "turn"
     # A provider send override for every turn of this session, including the
     # background turns the runtime starts itself: the test seam, as
     # ``providerOverride`` is for ``run_agent_prompt``.
@@ -55,6 +62,20 @@ class SessionOptions:
     # chose another model for this one session. It is read when the session
     # is opened, so close an open session to apply it.
     rebind_provider: bool = False
+
+    def __post_init__(self) -> None:
+        if self.schedule_scope not in ("session", "runtime"):
+            raise ValueError("schedule_scope must be 'session' or 'runtime'")
+        if not isinstance(self.schedule_kind, str) or not self.schedule_kind.strip():
+            raise ValueError("schedule_kind must be a non-empty string")
+
+    def apply_scheduler_config(self, config: dict[str, Any]) -> None:
+        if self.timezone:
+            config["ownerTimezone"] = self.timezone
+        if self.schedule_scope != "session":
+            config["scheduleScope"] = self.schedule_scope
+        if self.schedule_kind != "turn":
+            config["scheduleKind"] = self.schedule_kind.strip()
 
     def rebind(self, record: dict[str, Any], config: dict[str, Any]) -> bool:
         """With ``rebind_provider``, make an existing session's record follow
