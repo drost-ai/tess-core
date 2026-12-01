@@ -19,7 +19,7 @@ how to use it and how it works.
 |---|---|
 | [Embedding guide](embedding.md) | The host API: starting a runtime, configuring sessions, listening to events, answering questions |
 | [Providers](providers.md) | Declaring models, credentials, local models, switching per session |
-| [Tools](tools.md) | The 27 built-in tools and how to add your own |
+| [Tools](tools.md) | The 30 built-in tools and how to add your own |
 | [Permissions and security](security.md) | Permission modes, rules, path confinement, hooks, credential handling |
 | [Sub-agents](sub-agents.md) | Delegation, limits, messaging between agents |
 | [MCP](mcp.md) | Connecting Model Context Protocol servers safely |

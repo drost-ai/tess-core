@@ -9,12 +9,12 @@
 
 **The agent runtime for Python. Zero dependencies. Any model.**
 
-A complete operating system for AI agents (sessions, tools, permissions, sub-agents,
-MCP, scheduling and durable state) in one pure-Python package you can read, audit and embed.
+Sessions, tools, permissions, sub-agents, MCP, scheduling and durable state, in one
+pure-Python package you can read, audit and embed.
 
-[Quickstart](#quickstart) · [Why Tess Core](#why-tess-core) · [What's inside](#whats-inside) · [Built for production](#built-for-production) · [Documentation](https://continuityresearch.ai/tess-core/docs) · [Samples](https://github.com/drost-ai/tess-core-samples)
+[Quickstart](#quickstart) · [What you get](#what-you-get) · [How it is built](#how-it-is-built) · [Documentation](https://continuityresearch.ai/tess-core/docs) · [Samples](https://github.com/drost-ai/tess-core-samples)
 
-No transitive dependencies · Python 3.12+ · Apache-2.0
+Python 3.12+ · macOS and Linux · Apache-2.0
 
 </div>
 
@@ -46,26 +46,15 @@ same session.
 
 ## Why Tess Core
 
-Agents have outgrown the request/response loop. A useful agent holds a conversation for
-weeks, runs work in the background, wakes itself on a schedule, asks for permission before
-it touches something that matters, and survives a restart without losing its place. That is
-not a prompt wrapper. It is a runtime.
+A useful agent holds a conversation for weeks, runs work in the background, wakes itself on
+a schedule, asks for permission before it touches something that matters, and survives a
+restart without losing its place. That takes a runtime: the part of an AI product that runs
+conversations, executes tools, enforces permissions and keeps state.
 
-The serious open-source agent runtimes are written in TypeScript. Python, the language most
-AI teams actually build in, has been left with a different kind of tool: frameworks that
-give you abstractions to assemble an agent from, and a dependency tree to go with them.
-
-Tess Core is the runtime, in Python:
-
-- **Zero dependencies.** `dependencies = []`. The standard library, 86,000 lines you can
-  read, and nothing else in your supply chain. No version conflicts with your application.
-- **Any model, one interface.** Anthropic, OpenAI (Responses and Chat Completions), Google
-  Gemini, any OpenAI-compatible endpoint, a model on your own hardware. Choose per session.
-- **Complete, not assembled from parts.** The agent loop, 27 built-in tools, permissions,
-  sub-agents, MCP, scheduling, background tasks and persistence are all here and already
-  work together.
-- **Embeddable.** It runs inside your process. Your application stays in charge: you decide
-  how each session is configured, and you receive every event.
+Tess Core is that runtime as a Python library. The agent loop, tools, permissions,
+sub-agents, scheduling and persistence are already here and already work together, and
+your application stays in charge: you decide how each session is configured, and you
+receive every event.
 
 ## Quickstart
 
@@ -196,65 +185,56 @@ Want something bigger than a script?
 [coding-agent-minimal](https://github.com/drost-ai/tess-core-samples/tree/main/coding-agent-minimal)
 is a terminal coding agent in one file.
 
-## What's inside
+## What you get
 
 | | |
 |---|---|
-| **Sessions that last** | Open, close and reopen conversations by id. State is written after every turn and survives crashes and restarts. Idle sessions unload themselves and wake when something needs them. |
-| **The agent loop** | Streaming turns, parallel tool calls, cancellation, per-turn limits on model calls, tool calls and time, and a progress guard that stops an agent going in circles. |
-| **27 built-in tools** | Files (`Read`, `Write`, `Edit`, `Glob`, `Grep`, `NotebookEdit`), `Bash`, `WebFetch`, `WebSearch`, sub-agents (`Agent`, `SendMessage`), background tasks, monitors and health checks, git worktrees, MCP, to-dos and user questions. |
-| **Your tools** | Hand the runtime a `ToolDefinition` and the model can call your code, under the same permission rules as everything else. |
-| **Permissions** | Five modes from ask-for-everything to fully autonomous, allow and deny rules, path confinement to the workspace, a shell command policy, and approval prompts your application answers. |
-| **Sub-agents** | Agents that start agents. Children work in the background with depth and concurrency limits and their own permissions, can message their parent, and deliver their results back even if the parent has gone idle. |
-| **MCP, contained** | stdio, HTTP and SSE servers with OAuth, bounded startup and frames, isolated child environments, and guaranteed cleanup of server processes. |
-| **Context that manages itself** | Token accounting before every request, automatic checkpoint compaction with verification, prompt caching, and oversized tool results moved out of the conversation into retrievable artifacts. |
-| **A scheduler** | Durable jobs (once, calendar, interval, in any time zone) that fire as agent turns or as your own handlers. The agent can schedule its own follow-ups. |
-| **Background work** | A supervisor daemon runs long shell tasks, watches them, and reports back; work continues while the conversation moves on. |
-| **Multi-provider** | Anthropic Messages, OpenAI Responses, OpenAI-compatible Chat Completions, Google Gemini, sign-in with a ChatGPT account. Streaming, images, reasoning effort, usage and cost accounting, and recovery from interrupted streams. |
-| **Observable** | Every turn, tool call, permission decision and provider request is an event your host receives. Nothing happens off the record. |
+| **[Sessions that last](docs/storage.md)** | Open, close and reopen conversations by id. State is written after every turn and survives crashes and restarts. |
+| **[The agent loop](docs/architecture.md#a-turn)** | Streaming turns, parallel tool calls, cancellation, per-turn limits, and a progress guard that stops an agent going in circles. |
+| **[30 built-in tools, and yours](docs/tools.md)** | Files, shell, web, sub-agents, background tasks, MCP, scheduling and more. Your own tools run under the same permission rules. |
+| **[Permissions](docs/security.md)** | Five modes from ask-for-everything to fully autonomous, allow and deny rules, path confinement, a shell command policy, and approval prompts your application answers. |
+| **[Sub-agents](docs/sub-agents.md)** | Children work in the background with their own limits and permissions, message their parent, and deliver results even if the parent has gone idle. |
+| **[MCP, contained](docs/mcp.md)** | stdio, HTTP and SSE servers with OAuth, bounded startup and frames, and guaranteed cleanup of server processes. |
+| **[Context that manages itself](docs/context.md)** | Token accounting before every request, verified checkpoint compaction, prompt caching, and oversized tool results moved into retrievable artifacts. |
+| **[A scheduler](docs/scheduler.md)** | Durable jobs in any time zone that fire as agent turns or as your own handlers. The agent can schedule its own follow-ups. |
+| **[Background work](docs/background-tasks.md)** | A supervisor daemon runs long shell tasks, watches them and reports back while the conversation moves on. |
+| **[Any model, per session](docs/providers.md)** | Anthropic, OpenAI Responses and Chat Completions, Google Gemini, any OpenAI-compatible endpoint, a model on your own hardware, or sign-in with a ChatGPT account. |
+| **[Events for everything](docs/events.md)** | Every turn, tool call, permission decision and provider request is an event your host receives. |
 
-## Built for production
+## How it is built
 
-Tess Core runs a personal AI that stays up for months. The same properties are what an
-engineering organisation asks of infrastructure:
+- **A library, not a server.** It runs inside your process: no broker, queue, database or
+  second service. Work that outlives a turn runs under a task daemon that the runtime
+  starts and stops itself.
+- **No dependencies.** `dependencies = []`. About 88,000 lines of Python written against
+  the standard library: you can read all of it, and nothing else is in your supply chain.
+  Optional extras (OS keychain, encrypted credential file) are opt-in.
+- **The file system is the database.** State is plain JSON files under one directory you
+  choose, written atomically. Nothing to operate, straightforward to back up.
+- **Permissions are enforced in the runtime, not requested in the prompt.** Every tool call
+  is checked against your rules and the session's mode, and a session with nobody to ask
+  refuses instead of guessing. The quickstart runs in `bypassPermissions`, which is for a
+  workspace you are willing to lose; the
+  [production checklist](docs/security.md#a-checklist-for-production) covers the rest.
+- **Nothing is ambient.** Credentials are named in the provider registry, never written
+  there, and literal keys are rejected. With a registry nothing is discovered either: no
+  implicit auth files, no provider guessed from a model name, no fallback you did not
+  configure.
+- **Every wait has a bound.** Startup, requests, tool output, retries and cleanup all have
+  limits, tuned by [147 documented settings](docs/reference/settings.md).
 
-- **An auditable supply chain.** No third-party runtime dependencies. What you review is
-  what runs. Optional extras (OS keychain, encrypted credential file) are opt-in and named.
-- **Credentials stay out of configuration.** Provider profiles name an environment variable
-  or a managed credential reference. Literal keys in a registry file are rejected, and
-  credential errors are redacted before they reach a log.
-- **Explicit over ambient.** With a provider registry, nothing is discovered: no implicit
-  auth files, no provider guessed from a model name, no fallback you did not configure.
-- **Least privilege by default.** Tools ask before acting unless you say otherwise.
-  File tools are confined to the workspace. Sub-agents cannot exceed their parent's
-  authority. MCP servers can be started with a clean environment.
-- **Durable, inspectable state.** Sessions, tasks, schedules and monitors are plain JSON
-  files under one directory you choose. No database to operate, straightforward to back up.
-- **One process, no fleet.** No broker, queue or external service is required. It scales
-  the way your application does.
-- **Bounded everything.** Startup, requests, tool output, frames, retries and cleanup all
-  have limits. 162 documented settings tune them, each with an environment override.
-- **Tested like infrastructure.** More than 1,400 tests cover crash recovery, concurrent
-  writers, process cleanup and provider failure modes, all runnable offline against
-  scripted models.
-- **A stable contract.** The names you may import are listed in a
-  [public API contract](docs/reference/api.md) enforced by the test suite. Everything else
-  is internal and free to improve.
-- **Apache-2.0.** Use it commercially, modify it, ship it.
+### What it does not do
 
-## How it compares
+- **It runs on one host.** One process owns a runtime home and a second is refused. There
+  is no cluster mode.
+- **It has no workflow engine.** Orchestration is your Python code, sub-agents and the
+  scheduler.
+- **It is not a multi-tenant isolation boundary.** Everything in one runtime runs as one
+  operating-system user.
+- **It does not judge content.** Prompt injection can still ask the model to misuse the
+  permissions a session has, so grant the least you can.
 
-| | Tess Core | TypeScript agent runtimes | Python agent frameworks |
-|---|---|---|---|
-| Language | Python | TypeScript | Python |
-| Runtime dependencies | None | A Node toolchain and its packages | Typically dozens, transitively many more |
-| What you get | A running agent system | A running agent system | Building blocks to assemble one |
-| Embeds in a Python service | Yes, in-process | As a separate process | Yes |
-| Durable sessions, sub-agents, scheduling, permissions | Built in | Varies | You build or integrate them |
-| Model providers | Any, per session | Varies | Any, through adapters |
-
-If your team writes Python and wants an agent that works on day one, without adopting a
-framework's worldview or a second language's toolchain, this is what Tess Core is for.
+[Permissions and security](docs/security.md#what-tess-core-does-not-do) says more.
 
 ## Architecture
 
@@ -282,30 +262,28 @@ Read [the architecture guide](docs/architecture.md) for how the pieces fit.
 ## Documentation
 
 The full documentation, with search, is at **[continuityresearch.ai/tess-core/docs](https://continuityresearch.ai/tess-core/docs)**.
-The same pages live in this repository:
-
-- [Getting started](docs/getting-started.md): install, first agent, streaming, resuming
-- [Concepts](docs/concepts.md): runtimes, sessions, turns, tools, authority
-- [Embedding guide](docs/embedding.md): the host API, listeners, your own tools
-- [Providers](docs/providers.md) · [Tools](docs/tools.md) · [Permissions and security](docs/security.md)
-- [Sub-agents](docs/sub-agents.md) · [MCP](docs/mcp.md) · [Scheduler](docs/scheduler.md) · [Background tasks](docs/background-tasks.md)
-- [Context management](docs/context.md) · [Sessions and storage](docs/storage.md) · [Events](docs/events.md)
-- [Configuration](docs/configuration.md) · [Command line](docs/cli.md) · [Testing your agent](docs/testing.md)
-- [API reference](docs/reference/api.md)
+The same pages live in [`docs/`](docs/README.md): start with
+[Getting started](docs/getting-started.md), [Concepts](docs/concepts.md) and the
+[Embedding guide](docs/embedding.md), and see [Samples](docs/samples.md) for complete
+programs.
 
 ## Status
 
-Tess Core is at version 0.1. It is in daily use as the engine of a personal AI that runs for months at a time, and its public
-API is small and contract-tested, but it has not yet made a 1.0 stability promise: expect
-additions, and read the release notes before upgrading. It is developed and tested on macOS
-and Linux.
+Tess Core is at version 0.1 and in daily use as the engine of a personal AI that runs for
+months at a time. The names you may import are listed in a
+[public API contract](docs/reference/api.md) enforced by the test suite, but there is no
+1.0 stability promise yet: expect additions, and read the release notes before upgrading.
+More than 1,600 tests cover crash recovery, concurrent writers, process cleanup and
+provider failure modes. It is developed and tested on macOS and Linux.
 
-It began as a Python port of a TypeScript runtime and has since grown its own session
-manager, scheduler and host API.
+## Support
+
+Questions and bug reports go to
+[GitHub issues](https://github.com/drost-ai/tess-core/issues).
 
 ## Contributing
 
-Issues and pull requests are welcome. Run the suite before you send one:
+Pull requests are welcome. Run the suite before you send one:
 
 ```sh
 uv venv && uv pip install -e ".[dev,encrypted-credentials,chatgpt-account]" pyyaml
@@ -313,6 +291,11 @@ uv run pytest -q -n auto
 ```
 
 The tests need no network and no API keys.
+
+## Security
+
+Report a vulnerability privately to [hello@drost.ai](mailto:hello@drost.ai) instead of
+opening a public issue.
 
 ## License
 
