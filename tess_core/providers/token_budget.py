@@ -83,7 +83,9 @@ def resolve_compaction_policy(input: dict[str, Any] | None = None) -> dict[str, 
         "maxOutputTokens": limits["maxOutputTokens"],
         "compactionThresholdTokens": threshold,
         "compactionTargetTokens": target,
+        "proactiveCompactionTokens": target,
         "compactionOutputTokens": output,
+        "compactionCheckpointBudgetTokens": output,
         "compactionHeadroomTokens": threshold - target,
         "thresholdSource": "default" if explicit_threshold is None else "explicit",
         "targetSource": "explicit" if explicit_target is not None else "derived",
@@ -258,9 +260,9 @@ def reset_configured_model_limit_rules() -> None:
 
 
 _MODEL_LIMIT_RULES = [
-    _rule(400_000, 128_000, lambda item: item["profileName"] == "codex" or item["apiMode"] == "codex" or (re.match(r"^gpt-5\.", item["model"]) and "codex" in item["model"])),
-    _rule(1_000_000, 128_000, lambda item: item["kind"] == "openai" and item["apiMode"] != "codex" and re.match(r"^gpt-5(?:\.|-|$)", item["model"])),
-    _rule(1_000_000, 128_000, lambda item: item["kind"] == "anthropic" and re.match(r"^claude-(?:opus|sonnet|haiku)-4(?:-|$)", item["model"])),
+    _rule(400_000, 128_000, lambda item: item["profileName"] == "codex" or item["apiMode"] == "codex" or (re.match(r"^gpt-(?:5|6)\.", item["model"]) and "codex" in item["model"])),
+    _rule(1_000_000, 128_000, lambda item: item["kind"] == "openai" and item["apiMode"] != "codex" and re.match(r"^gpt-(?:5|6)(?:\.|-|$)", item["model"])),
+    _rule(1_000_000, 128_000, lambda item: item["kind"] == "anthropic" and re.match(r"^claude-(?:opus|sonnet|haiku|fable|mythos)-[45](?:-|\.|$)", item["model"])),
     # Gemini: a 1,048,576-token window (shared by input, thinking and output on Gemini 4)
     # and 65,536 output tokens in a synchronous response.
     _rule(1_048_576, 65_536, lambda item: item["kind"] == "google" and item["model"].startswith("gemini-")),

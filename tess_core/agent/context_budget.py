@@ -15,6 +15,7 @@ def assess_context_headroom(
     input_tokens = _count(measurement.get("inputTokens"))
     threshold = _count(policy.get("compactionThresholdTokens"))
     target = _count(policy.get("compactionTargetTokens"))
+    checkpoint_budget = _count(policy.get("compactionOutputTokens"))
     fixed = _count(measurement.get("estimatedFixedInputTokens"))
     remaining = threshold - input_tokens
     status = "ready"
@@ -45,6 +46,8 @@ def assess_context_headroom(
         "imageInputTokens": _count(measurement.get("estimatedImageInputTokens")),
         "compactionThresholdTokens": threshold,
         "compactionTargetTokens": target,
+        "proactiveCompactionTokens": target,
+        "compactionCheckpointBudgetTokens": checkpoint_budget,
         "remainingHeadroomTokens": remaining,
         "effectiveMaxOutputTokens": _count(outputBudget.get("effectiveMaxOutputTokens")),
         "minUsefulOutputTokens": _count(outputBudget.get("minUsefulOutputTokens")),
@@ -157,6 +160,10 @@ def _impossible_headroom_reason(
         "insufficient_incremental_relief",
     }:
         return "non_compactable_current_turn_tail"
+    if outcome_reason == "verification_rejected":
+        return "compaction_verification_rejected"
+    if outcome_reason == "quality_gate_failed":
+        return "compaction_quality_gate_failed"
     if (outcome or {}).get("status") == "completed":
         return "compaction_output_larger_than_projected"
     return "fixed_system_tool_overlay_cost"

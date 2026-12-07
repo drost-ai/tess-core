@@ -18,6 +18,12 @@ class ProviderTokenBudgetTests(TessCoreTestCase):
         anthropic = resolveProviderTokenLimits({"kind": "anthropic", "model": "claude-opus-4-8"})
         self.assertEqual(anthropic, {"maxContextLength": 1_000_000, "maxOutputTokens": 128_000})
 
+        anthropic_v5 = resolveProviderTokenLimits({"kind": "anthropic", "model": "claude-opus-5-5"})
+        self.assertEqual(anthropic_v5, {"maxContextLength": 1_000_000, "maxOutputTokens": 128_000})
+
+        gpt6 = resolveProviderTokenLimits({"kind": "openai", "model": "gpt-6.1-sol"})
+        self.assertEqual(gpt6, {"maxContextLength": 1_000_000, "maxOutputTokens": 128_000})
+
         kimi = resolveProviderTokenLimits({"profileName": "kimi", "kind": "anthropic", "model": "kimi-k2.6"})
         self.assertEqual(kimi, {"maxContextLength": 262_144, "maxOutputTokens": 262_144})
 

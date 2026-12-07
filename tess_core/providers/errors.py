@@ -320,6 +320,16 @@ def _format_provider_failure_message(args: dict[str, Any]) -> str:
         status = f" ({args['status']})" if isinstance(args.get("status"), int) else ""
         return f"{label} request failed with a server error{status}."
     if category == "client_request":
+        if args.get("code") == "context_capacity_exhausted":
+            raw = str(args.get("rawMessage") or "").strip()
+            return raw or (
+                f"Context window limit reached before calling {label}; "
+                "auto-compaction could not reduce the conversation below the threshold."
+            )
+        if args.get("phase") == "request_build" and not isinstance(args.get("status"), int):
+            raw = str(args.get("rawMessage") or "").strip()
+            if raw:
+                return raw
         status = f" ({args['status']})" if isinstance(args.get("status"), int) else ""
         return f"{label} rejected the request as invalid{status}."
     if category == "cancelled":
