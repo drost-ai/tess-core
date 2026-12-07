@@ -18,6 +18,7 @@ by id from the start.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 import time
 import uuid
@@ -91,6 +92,20 @@ class _LiveSession:
         typed = create_runtime_event({"event": event, "data": payload, "defaultSessionId": self.id})
         self.state_store["dispatch"](typed)
         if self.suppress_events and not event.startswith("turn."):
+            if event in ("tool.started", "tool.completed"):
+                sink = getattr(self.manager.runtime.listener, "on_runtime_event", None)
+                if callable(sink):
+                    with contextlib.suppress(Exception):
+                        sink(
+                            "monitor.tool_activity",
+                            {
+                                "session_id": self.id,
+                                "phase": event,
+                                "name": payload.get("name"),
+                                "tool_use_id": payload.get("tool_use_id"),
+                                "error": bool(payload.get("error")),
+                            },
+                        )
             return  # nothing of a monitor turn streams before its durable publication
         envelope = {"event": event, "data": payload, "typedEvent": typed}
         for listener in list(self.subscribers):

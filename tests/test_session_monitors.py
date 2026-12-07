@@ -116,6 +116,8 @@ class SessionMonitorTests(TessCoreTestCase):
                     after_registration = listener.events.index(next(e for e in listener.events if e[1] == "turn.started" and e[2].get("origin") == "monitor"))
                     streamed = [e for _, e, _ in listener.events[after_registration:] if not e.startswith("turn.")]
                     self.assertEqual(streamed, [])
+                    tool_activities = [d for ev, d in listener.runtime_events if ev == "monitor.tool_activity"]
+                    self.assertTrue(any(a.get("name") == "Read" and a.get("phase") == "tool.started" for a in tool_activities))
                 finally:
                     await runtime.stop()
 
