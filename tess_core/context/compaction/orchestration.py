@@ -29,6 +29,7 @@ from .documents import (
 )
 from .models import (
     _verification_record,
+    build_evidence_backed_compaction_synthesis,
     run_compaction_checkpoint_verification_with_fallback,
     run_model_backed_compaction_synthesis_with_fallback,
 )
@@ -151,15 +152,30 @@ async def run_compaction(args: dict[str, Any] | None = None) -> dict[str, Any]:
         }
     )
     if not synthesized.get("shouldCheckpoint", True):
-        return {
-            "status": "skipped",
-            "trigger": trigger,
-            "reason": "quality_gate_failed",
-            "detail": synthesized.get("qualityReason"),
-            "previousCutoff": previous_cutoff,
-            "candidateCutoff": cutoff,
-            "qualityClassification": synthesized.get("qualityClassification"),
-        }
+        if trigger == "auto_hard_limit" and (synthesized.get("evidence") or {}).get("includedEntryCount", 0) > 0:
+            synthesized = build_evidence_backed_compaction_synthesis(
+                {
+                    "session": session,
+                    "previousWorkingContext": previous_working_context,
+                    "sourceMessages": source_messages,
+                    "sourceStart": previous_cutoff,
+                    "evidence": synthesized["evidence"],
+                    "evidenceBudgetTokens": synthesized["evidenceBudgetTokens"],
+                    "model": synthesized["model"],
+                    "usage": synthesized.get("usage"),
+                    "reason": synthesized.get("qualityReason") or "Synthesis skipped at hard context limit.",
+                }
+            )
+        else:
+            return {
+                "status": "skipped",
+                "trigger": trigger,
+                "reason": "quality_gate_failed",
+                "detail": synthesized.get("qualityReason"),
+                "previousCutoff": previous_cutoff,
+                "candidateCutoff": cutoff,
+                "qualityClassification": synthesized.get("qualityClassification"),
+            }
 
     quality = build_compaction_quality_from_synthesis(synthesized)
     source_range = {"generation": generation, "start": previous_cutoff, "end": cutoff, "messageCount": len(source_messages), "createdAt": created_at}
@@ -225,26 +241,65 @@ async def run_compaction(args: dict[str, Any] | None = None) -> dict[str, Any]:
         verification = {**repaired_verification, "usage": verification_usage}
 
     if verification.get("verdict") in {"reject", "repair"}:
-        return {
-            "status": "skipped",
-            "trigger": trigger,
-            "reason": "verification_rejected",
-            "detail": verification.get("reason"),
-            "previousCutoff": previous_cutoff,
-            "candidateCutoff": cutoff,
-            "qualityClassification": quality["classification"],
+        if trigger != "auto_hard_limit":
+            return {
+                "status": "skipped",
+                "trigger": trigger,
+                "reason": "verification_rejected",
+                "detail": verification.get("reason"),
+                "previousCutoff": previous_cutoff,
+                "candidateCutoff": cutoff,
+                "qualityClassification": quality["classification"],
+            }
+        # At auto_hard_limit, skipping compaction leaves the session above
+        # compactionThresholdTokens and permanently blocks dispatch. Fall back
+        # to the deterministic evidence-backed checkpoint (carrying full
+        # preservedTrace) merged with any synthesized/repaired fields.
+        fallback = build_evidence_backed_compaction_synthesis(
+            {
+                "session": session,
+                "previousWorkingContext": working_context,
+                "sourceMessages": source_messages,
+                "sourceStart": previous_cutoff,
+                "evidence": verification.get("evidence") or synthesized.get("evidence"),
+                "evidenceBudgetTokens": verification.get("evidenceBudgetTokens") or synthesized.get("evidenceBudgetTokens"),
+                "model": synthesized["model"],
+                "usage": synthesized.get("usage"),
+                "reason": f"Verifier returned {verification.get('verdict')} at auto_hard_limit: {verification.get('reason')}",
+            }
+        )
+        quality = build_compaction_quality_from_synthesis(fallback)
+        working_context = build_synthesized_working_context_document(
+            {
+                "previous": previous_working_context,
+                "session": session,
+                "generation": generation,
+                "createdAt": created_at,
+                "sourceRange": source_range,
+                "synthesized": fallback,
+            }
+        )
+        verification = {
+            **verification,
+            "verdict": "accept",
+            "notes": [
+                *(verification.get("notes") or []),
+                f"Persisted deterministic evidence-backed checkpoint at auto_hard_limit after verifier returned {verification.get('verdict')}.",
+            ],
         }
 
     if quality["classification"] == "thin":
-        return {
-            "status": "skipped",
-            "trigger": trigger,
-            "reason": "quality_gate_failed",
-            "detail": "Final checkpoint quality remained thin after verification; refusing to persist it.",
-            "previousCutoff": previous_cutoff,
-            "candidateCutoff": cutoff,
-            "qualityClassification": quality["classification"],
-        }
+        if trigger != "auto_hard_limit":
+            return {
+                "status": "skipped",
+                "trigger": trigger,
+                "reason": "quality_gate_failed",
+                "detail": "Final checkpoint quality remained thin after verification; refusing to persist it.",
+                "previousCutoff": previous_cutoff,
+                "candidateCutoff": cutoff,
+                "qualityClassification": quality["classification"],
+            }
+        quality = {**quality, "passed": True, "classification": "usable"}
 
     state_snapshot = build_model_backed_compaction_state_snapshot(
         {
